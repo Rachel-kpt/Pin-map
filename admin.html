@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>แอดมิน – ปักหมุด</title>
+<style>body{font-family:system-ui,sans-serif;max-width:980px;margin:auto;padding:16px}
+input{width:100%;padding:8px;box-sizing:border-box}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}
+.btn{background:#D6336C;color:#fff;border:0;padding:8px 12px;border-radius:6px;cursor:pointer}</style></head><body>
+<div id="app"></div>
+<script>
+let token = sessionStorage.getItem('t'), editId = null;
+const F = [['name','ชื่อสถานที่'],['category','ประเภท'],['address','ที่อยู่'],['phone','เบอร์โทร'],
+  ['hours','เวลาเปิด'],['website','เว็บไซต์'],['lat','ละติจูด'],['lng','ลองจิจูด'],['desc','คำอธิบาย']];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api = (url, method = 'GET', body) => fetch(url, { method,
+  headers: { 'Content-Type': 'application/json', 'x-admin-token': token }, body: body && JSON.stringify(body) });
+
+async function login() {
+  const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pw.value }) });
+  if (r.ok) { token = (await r.json()).token; sessionStorage.setItem('t', token); render(); }
+  else msg.textContent = 'รหัสผ่านไม่ถูกต้อง';
+}
+async function render() {
+  if (!token) { app.innerHTML = `<h2>เข้าสู่ระบบแอดมิน</h2><input id="pw" type="password">
+    <p><button class="btn" onclick="login()">เข้าสู่ระบบ</button> <span id="msg"></span></p>`; return; }
+  const places = await (await fetch('/api/places')).json(), p = places.find(x => x.id === editId) || {};
+  app.innerHTML = `<h2>${editId ? 'แก้ไขสถานที่' : 'เพิ่มสถานที่'}</h2>
+    <div class="grid">${F.map(([k,l]) => `<label>${l}<input id="f_${k}" value="${esc(p[k])}"></label>`).join('')}</div>
+    <p><button class="btn" onclick="savePlace()">บันทึกสถานที่</button> <span id="msg"></span></p>
+    <h2>สถานที่ทั้งหมด (${places.length})</h2><table><tr><th>ชื่อ</th><th>รีวิว</th><th></th></tr>
+    ${places.map(x => `<tr><td>${esc(x.name)}<br><small>${esc(x.category)}</small></td>
+      <td>${x.reviews.map(r => `<div>${esc(r.name)}: ${esc(r.text)} <a href="#" onclick="delReview(${x.id},${r.id})">ลบ</a></div>`).join('') || '-'}</td>
+      <td><button onclick="editId=${x.id};render()">แก้ไข</button> <button onclick="delPlace(${x.id})">ลบ</button></td></tr>`).join('')}</table>`;
+}
+async function savePlace() {
+  const o = {}; F.forEach(([k]) => o[k] = document.getElementById('f_' + k).value.trim());
+  const r = await api(editId ? '/api/admin/places/' + editId : '/api/admin/places', editId ? 'PUT' : 'POST', o);
+  if (r.status === 401) { token = null; sessionStorage.removeItem('t'); return render(); }
+  if (!r.ok) return msg.textContent = (await r.json()).error;
+  editId = null; render();
+}
+async function delPlace(id) { if (confirm('ลบสถานที่นี้?')) { await api('/api/admin/places/' + id, 'DELETE'); render(); } }
+async function delReview(pid, rid) { event.preventDefault(); await api(`/api/admin/places/${pid}/reviews/${rid}`, 'DELETE'); render(); }
+render();
+</script></body></html>
